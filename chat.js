@@ -1,4 +1,4 @@
-// chat.js — AI assistant powered by Anthropic API
+// chat.js — AI assistant via Netlify serverless proxy
 let chatHistory = [];
 let isTyping = false;
 
@@ -16,10 +16,10 @@ ${reportSummary}
 
 GUIDELINES:
 - Answer questions about specific areas using the live report data above
-- If an area isn't in the reports, mention that and give general flood-risk knowledge for that region based on Ghana's typical rainy season patterns
+- If an area is not in the reports, give general flood-risk knowledge based on Ghana's typical rainy season patterns
 - Recommend alternative routes when possible (use real Accra/Ghana road names)
 - Keep responses brief and scannable — 2-4 short paragraphs max
-- Use local area names Ghanaians recognise (Lapaz, Circle, Adabraka, Nima, Dansoman, Tema, Spintex, etc.)
+- Use local area names Ghanaians recognise (Lapaz, Circle, Adabraka, Nima, Dansoman, Tema, Spintex, Kasoa, etc.)
 - Be empathetic — people may be in stressful situations
 - Mention the "Report an incident" button if someone wants to add information
 - Do NOT make up specific water levels or exact statistics
@@ -32,21 +32,18 @@ async function sendChat() {
   if (!msg || isTyping) return;
   input.value = '';
 
-  // Hide suggestions after first message
   document.getElementById('chat-suggestions').style.display = 'none';
 
   appendMessage('user', msg);
   chatHistory.push({ role: 'user', content: msg });
-
   showTyping();
 
   try {
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
+    // Call our Netlify serverless function — API key is secure on the server
+    const response = await fetch('/.netlify/functions/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-6',
-        max_tokens: 1000,
         system: buildSystemPrompt(),
         messages: chatHistory,
       }),
@@ -55,7 +52,14 @@ async function sendChat() {
     const data = await response.json();
     hideTyping();
 
-    const text = data.content?.find(b => b.type === 'text')?.text || 'Sorry, I could not get a response. Please try again.';
+    if (!response.ok) {
+      const errMsg = data.error || 'The AI assistant is temporarily unavailable.';
+      appendMessage('assistant', errMsg);
+      return;
+    }
+
+    const text = data.content?.find(b => b.type === 'text')?.text
+      || 'Sorry, I could not get a response. Please try again.';
     appendMessage('assistant', text);
     chatHistory.push({ role: 'assistant', content: text });
 
@@ -75,7 +79,6 @@ function appendMessage(role, text) {
   const div = document.createElement('div');
   div.className = `chat-msg ${role}`;
 
-  // Format line breaks
   const formatted = text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
