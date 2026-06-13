@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FloodWatch Ghana — Live Flood & Traffic Tracker</title>
+<meta name="description" content="Community-powered live flood alerts, flood risk zones, and traffic reports across Ghana.">
+<meta name="theme-color" content="#1D9E75">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --blue: #378ADD;
+  --blue-dark: #185FA5;
+  --blue-bg: #E6F1FB;
+  --amber: #EF9F27;
+  --amber-dark: #854F0B;
+  --amber-bg: #FAEEDA;
+  --red: #E24B4A;
+  --red-dark: #A32D2D;
+  --red-bg: #FCEBEB;
+  --green: #1D9E75;
+  --green-dark: #0F6E56;
+  --green-bg: #E1F5EE;
+  --gray-border: rgba(0,0,0,0.1);
+  --radius: 10px;
+  --radius-sm: 6px;
+  --sidebar-w: 268px;
+  --chat-w: 300px;
+}
+
+html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 14px; color: #1a1a1a; background: #f4f6f5; }
+
+#app { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+/* ── TOP BAR ── */
+.top-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px; background: #fff;
+  border-bottom: 1px solid var(--gray-border);
+  flex-shrink: 0; z-index: 100;
+}
+.top-bar-left { display: flex; align-items: center; gap: 10px; }
+.logo-mark {
+  width: 34px; height: 34px; border-radius: 9px; background: var(--green);
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.app-title { font-size: 15px; font-weight: 600; color: #111; line-height: 1.2; }
+.app-sub { font-size: 11px; color: #888; }
+.top-bar-right { display: flex; align-items: center; gap: 12px; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; animation: pulse 2s infinite; }
+.live-label { font-size: 12px; color: var(--green); font-weight: 500; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+.icon-btn {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--gray-border);
+  background: #fff; color: #444; font-size: 13px; cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.icon-btn:hover { background: #f5f5f5; border-color: #bbb; }
+.icon-btn-sm { background: none; border: none; cursor: pointer; color: #888; font-size: 16px; padding: 4px; border-radius: 4px; }
+.icon-btn-sm:hover { background: #f0f0f0; }
+
+/* ── STATS STRIP ── */
+.stats-strip {
+  display: flex; background: #fff; flex-shrink: 0;
+  border-bottom: 1px solid var(--gray-border);
+}
+.stat-box {
+  flex: 1; padding: 8px 16px; text-align: center;
+  border-right: 1px solid var(--gray-border);
+}
+.stat-box:last-child { border-right: none; }
+.stat-num { font-size: 20px; font-weight: 700; line-height: 1.2; }
+.stat-num.blue { color: var(--blue-dark); }
+.stat-num.amber { color: var(--amber-dark); }
+.stat-num.red { color: var(--red-dark); }
+.stat-lbl { font-size: 10px; color: #999; text-transform: uppercase; letter-spacing: 0.05em; }
+.met-box { background: #f9f9f9; }
+.met-label { font-size: 10px; color: #999; text-transform: uppercase; letter-spacing: 0.05em; }
+.met-status { font-size: 12px; font-weight: 500; color: #555; margin-top: 1px; }
+
+/* ── MAIN LAYOUT ── */
+.main-area { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+
+/* ── SIDEBAR ── */
+.sidebar {
+  width: var(--sidebar-w); flex-shrink: 0;
+  background: #fff; border-right: 1px solid var(--gray-border);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.filter-section { padding: 12px 14px; border-bottom: 1px solid var(--gray-border); flex-shrink: 0; }
+.filter-label { font-size: 10px; font-weight: 600; color: #999; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+.filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  padding: 5px 11px; border-radius: 20px; font-size: 12px; cursor: pointer;
+  border: 1px solid var(--gray-border); color: #666;
+  background: #fff; transition: all 0.15s; font-weight: 500;
+}
+.chip:hover { border-color: #bbb; background: #f8f8f8; }
+.chip.active { color: var(--green-dark); background: var(--green-bg); border-color: var(--green); }
+
+/* Met alert */
+.met-alert {
+  margin: 10px 12px; padding: 9px 12px;
+  background: #FFF8E8; border: 1px solid #F0C060; border-radius: var(--radius-sm);
+  display: flex; gap: 8px; align-items: flex-start; flex-shrink: 0;
+}
+.met-alert-icon { font-size: 14px; flex-shrink: 0; margin-top: 1px; }
+.met-alert-text { font-size: 12px; color: #7a5200; line-height: 1.5; }
+
+/* Reports list */
+.reports-list { flex: 1; overflow-y: auto; }
+.report-item {
+  padding: 11px 14px; border-bottom: 1px solid #f2f2f2;
+  cursor: pointer; transition: background 0.1s; position: relative;
+}
+.report-item:hover { background: #fafafa; }
+.report-item.selected { background: #f0faf6; border-left: 3px solid var(--green); }
+.report-type-tag { font-size: 10px; font-weight: 700; letter-spacing: 0.07em; margin-bottom: 3px; }
+.report-type-tag.flooded { color: var(--blue-dark); }
+.report-type-tag.risk { color: var(--amber-dark); }
+.report-type-tag.traffic { color: var(--red-dark); }
+.report-location { font-size: 13px; font-weight: 600; color: #111; margin-bottom: 3px; }
+.report-desc-preview { font-size: 11px; color: #888; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.report-footer { display: flex; align-items: center; justify-content: space-between; }
+.report-time { font-size: 11px; color: #bbb; }
+.report-actions { display: flex; align-items: center; gap: 8px; }
+.upvote-btn {
+  display: flex; align-items: center; gap: 3px;
+  padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 500;
+  border: 1px solid var(--gray-border); background: #fff; cursor: pointer;
+  color: #666; transition: all 0.15s;
+}
+.upvote-btn:hover { background: var(--green-bg); border-color: var(--green); color: var(--green-dark); }
+.upvote-btn.confirmed { background: var(--green-bg); border-color: var(--green); color: var(--green-dark); }
+.sev-pill { padding: 2px 7px; border-radius: 10px; font-size: 10px; font-weight: 600; }
+.sev-pill.high { background: var(--red-bg); color: var(--red-dark); }
+.sev-pill.medium { background: var(--amber-bg); color: var(--amber-dark); }
+.sev-pill.low { background: var(--green-bg); color: var(--green-dark); }
+
+.sidebar-footer { padding: 12px 14px; border-top: 1px solid var(--gray-border); flex-shrink: 0; }
+.report-btn {
+  width: 100%; padding: 10px; border-radius: var(--radius-sm);
+  background: var(--green); color: #fff; border: none;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  transition: background 0.15s;
+}
+.report-btn:hover { background: var(--green-dark); }
+
+/* ── MAP ── */
+.map-wrapper { flex: 1; position: relative; }
+#map { width: 100%; height: 100%; }
+.leaflet-container { font-family: inherit; }
+
+/* Custom markers */
+.fw-marker {
+  border-radius: 50%; border: 2.5px solid white;
+  box-shadow: 0 1px 6px rgba(0,0,0,0.25);
+  cursor: pointer;
+}
+
+/* Popup */
+.fw-popup .leaflet-popup-content-wrapper {
+  border-radius: var(--radius); padding: 0; overflow: hidden;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+}
+.fw-popup .leaflet-popup-content { margin: 0; width: 220px !important; }
+.popup-inner { padding: 14px 16px; }
+.popup-type { font-size: 10px; font-weight: 700; letter-spacing: 0.07em; margin-bottom: 4px; }
+.popup-title { font-size: 14px; font-weight: 700; color: #111; margin-bottom: 5px; }
+.popup-desc { font-size: 12px; color: #555; line-height: 1.5; margin-bottom: 10px; }
+.popup-meta { display: flex; justify-content: space-between; align-items: center; }
+.popup-time { font-size: 11px; color: #bbb; }
+.popup-upvote {
+  display: flex; align-items: center; gap: 4px;
+  padding: 4px 10px; border-radius: 12px;
+  border: 1px solid var(--gray-border); background: #fff;
+  font-size: 11px; font-weight: 600; cursor: pointer; color: #555;
+  transition: all 0.15s;
+}
+.popup-upvote:hover { background: var(--green-bg); border-color: var(--green); color: var(--green-dark); }
+
+/* Upvote toast */
+.upvote-toast {
+  position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+  background: #111; color: #fff; padding: 8px 16px; border-radius: 20px;
+  font-size: 12px; font-weight: 500; display: flex; align-items: center; gap: 7px;
+  z-index: 1000; animation: fadeInUp 0.25s ease;
+}
+@keyframes fadeInUp { from { opacity: 0; transform: translateX(-50%) translateY(8px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+
+/* ── AI CHAT PANEL ── */
+.chat-panel {
+  width: var(--chat-w); flex-shrink: 0;
+  background: #fff; border-left: 1px solid var(--gray-border);
+  display: flex; flex-direction: column; overflow: hidden;
+  transform: translateX(100%); transition: transform 0.25s ease;
+  position: absolute; right: 0; top: 0; bottom: 0; z-index: 50;
+}
+.chat-panel.open { transform: translateX(0); }
+.chat-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 14px; border-bottom: 1px solid var(--gray-border); flex-shrink: 0;
+}
+.chat-title { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; color: #111; }
+.chat-messages { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.chat-msg { display: flex; flex-direction: column; }
+.chat-msg.user { align-items: flex-end; }
+.chat-msg.assistant { align-items: flex-start; }
+.chat-bubble {
+  max-width: 85%; padding: 9px 12px; border-radius: 14px; font-size: 12.5px; line-height: 1.55;
+}
+.chat-msg.user .chat-bubble { background: var(--green); color: #fff; border-bottom-right-radius: 4px; }
+.chat-msg.assistant .chat-bubble { background: #f0f4f2; color: #222; border-bottom-left-radius: 4px; }
+.chat-bubble em { font-style: normal; font-weight: 600; }
+.chat-typing { display: flex; gap: 4px; padding: 10px 12px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: #bbb; animation: bounce 1.2s infinite; }
+.dot:nth-child(2) { animation-delay: 0.2s; }
+.dot:nth-child(3) { animation-delay: 0.4s; }
+@keyframes bounce { 0%,80%,100%{transform:translateY(0)} 40%{transform:translateY(-6px)} }
+.chat-suggestions { padding: 6px 10px 8px; display: flex; flex-direction: column; gap: 5px; flex-shrink: 0; border-top: 1px solid #f0f0f0; }
+.suggestion-chip {
+  text-align: left; padding: 6px 10px; border-radius: var(--radius-sm);
+  border: 1px solid var(--gray-border); background: #fafafa;
+  font-size: 11.5px; color: #555; cursor: pointer; transition: all 0.15s;
+}
+.suggestion-chip:hover { background: var(--green-bg); border-color: var(--green); color: var(--green-dark); }
+.chat-input-row { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--gray-border); flex-shrink: 0; }
+.chat-input {
+  flex: 1; padding: 8px 12px; border-radius: 20px;
+  border: 1px solid var(--gray-border); font-size: 13px;
+  outline: none; background: #f9f9f9;
+}
+.chat-input:focus { border-color: var(--green); background: #fff; }
+.chat-send-btn {
+  width: 34px; height: 34px; border-radius: 50%;
+  background: var(--green); border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; color: #fff;
+  flex-shrink: 0; transition: background 0.15s;
+}
+.chat-send-btn:hover { background: var(--green-dark); }
+
+/* ── LEGEND BAR ── */
+.legend-bar {
+  display: flex; align-items: center; gap: 14px; padding: 7px 16px; flex-wrap: wrap;
+  background: #fff; border-top: 1px solid var(--gray-border); flex-shrink: 0;
+  font-size: 12px; color: #666;
+}
+.legend-item { display: flex; align-items: center; gap: 5px; }
+.legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.legend-sep { width: 1px; height: 14px; background: var(--gray-border); }
+.sev-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.sev-dot.high { background: var(--red-bg); border: 2px solid var(--red); }
+.sev-dot.med { background: var(--amber-bg); border: 2px solid var(--amber); }
+.sev-dot.low { background: var(--green-bg); border: 2px solid var(--green); }
+.legend-right { margin-left: auto; font-size: 11px; color: #bbb; }
+
+/* ── MODAL ── */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 1000;
+  display: none; align-items: center; justify-content: center;
+}
+.modal-overlay.open { display: flex; }
+.modal {
+  background: #fff; border-radius: var(--radius); padding: 22px; width: 320px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.18); animation: modalIn 0.2s ease;
+}
+@keyframes modalIn { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.modal-header h3 { font-size: 15px; font-weight: 700; color: #111; }
+.form-group { margin-bottom: 13px; }
+.form-group label { font-size: 12px; font-weight: 600; color: #555; display: block; margin-bottom: 5px; }
+.form-group select, .form-group input, .form-group textarea {
+  width: 100%; padding: 8px 11px; border-radius: var(--radius-sm);
+  border: 1px solid #ddd; font-size: 13px; font-family: inherit;
+  background: #fff; color: #111; outline: none;
+  transition: border-color 0.15s;
+}
+.form-group select:focus, .form-group input:focus, .form-group textarea:focus { border-color: var(--green); }
+.form-group textarea { resize: none; height: 72px; }
+.sev-options { display: flex; gap: 8px; }
+.sev-opt { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.sev-opt input[type=radio] { display: none; }
+.sev-badge {
+  padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;
+  border: 1.5px solid transparent; cursor: pointer; transition: all 0.15s;
+}
+.sev-badge.high { background: var(--red-bg); color: var(--red-dark); }
+.sev-badge.med { background: var(--amber-bg); color: var(--amber-dark); }
+.sev-badge.low { background: var(--green-bg); color: var(--green-dark); }
+.sev-opt input[type=radio]:checked + .sev-badge.high { border-color: var(--red); }
+.sev-opt input[type=radio]:checked + .sev-badge.med { border-color: var(--amber); }
+.sev-opt input[type=radio]:checked + .sev-badge.low { border-color: var(--green); }
+.modal-actions { display: flex; gap: 8px; margin-top: 16px; }
+.btn-cancel {
+  flex: 1; padding: 9px; border-radius: var(--radius-sm);
+  border: 1px solid #ddd; background: #f5f5f5; color: #555; cursor: pointer; font-size: 13px; font-weight: 500;
+}
+.btn-submit {
+  flex: 2; padding: 9px; border-radius: var(--radius-sm);
+  border: none; background: var(--green); color: #fff;
+  cursor: pointer; font-size: 13px; font-weight: 700; transition: background 0.15s;
+}
+.btn-submit:hover { background: var(--green-dark); }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #ddd; border-radius: 4px; }
+
+/* Responsive */
+@media (max-width: 700px) {
+  .sidebar { display: none; }
+  .chat-panel { width: 100%; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="top-bar">
+    <div class="top-bar-left">
+      <div class="logo-mark">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12 Q6 6 10 12 Q14 6 18 12 Q22 6 24 12"/><path d="M2 17 Q6 11 10 17 Q14 11 18 17 Q22 11 24 17" opacity="0.5"/></svg>
+      </div>
+      <div>
+        <div class="app-title">FloodWatch Ghana</div>
+        <div class="app-sub">Community flood &amp; traffic reports</div>
+      </div>
+    </div>
+    <div class="top-bar-right">
+      <span class="live-dot"></span>
+      <span class="live-label">Live</span>
+      <button class="icon-btn" onclick="toggleChat()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>AI Assistant</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="stats-strip">
+    <div class="stat-box"><div class="stat-num blue" id="cnt-flood">0</div><div class="stat-lbl">Flooded</div></div>
+    <div class="stat-box"><div class="stat-num amber" id="cnt-risk">0</div><div class="stat-lbl">At risk</div></div>
+    <div class="stat-box"><div class="stat-num red" id="cnt-traffic">0</div><div class="stat-lbl">Traffic jams</div></div>
+    <div class="stat-box met-box"><div class="met-label">Ghana Met</div><div class="met-status" id="met-status">Loading...</div></div>
+  </div>
+
+  <div class="main-area">
+    <aside class="sidebar">
+      <div class="filter-section">
+        <div class="filter-label">Filter reports</div>
+        <div class="filter-chips">
+          <button class="chip active" onclick="setFilter('all',this)">All</button>
+          <button class="chip" onclick="setFilter('flooded',this)">Flooded</button>
+          <button class="chip" onclick="setFilter('risk',this)">At risk</button>
+          <button class="chip" onclick="setFilter('traffic',this)">Traffic</button>
+        </div>
+      </div>
+      <div class="met-alert" id="met-alert" style="display:none;">
+        <div class="met-alert-icon">⚠️</div>
+        <div class="met-alert-text" id="met-alert-text"></div>
+      </div>
+      <div class="reports-list" id="reports-list"></div>
+      <div class="sidebar-footer">
+        <button class="report-btn" onclick="openModal()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          Report an incident
+        </button>
+      </div>
+    </aside>
+
+    <div class="map-wrapper">
+      <div id="map"></div>
+      <div class="upvote-toast" id="upvote-toast" style="display:none;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        Report confirmed — thanks!
+      </div>
+    </div>
+
+    <div class="chat-panel" id="chat-panel">
+      <div class="chat-header">
+        <div class="chat-title">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+          FloodWatch AI
+        </div>
+        <button class="icon-btn-sm" onclick="toggleChat()">✕</button>
+      </div>
+      <div class="chat-messages" id="chat-messages">
+        <div class="chat-msg assistant">
+          <div class="chat-bubble">Hi! I can tell you about flood conditions, traffic, and flood risk in any area of Ghana. Try asking: <em>"Is Lapaz safe to drive through?"</em> or <em>"Which areas in Accra are flooded?"</em></div>
+        </div>
+      </div>
+      <div class="chat-suggestions" id="chat-suggestions">
+        <button class="suggestion-chip" onclick="askSuggestion('Which areas in Accra are currently flooded?')">Flooded areas in Accra?</button>
+        <button class="suggestion-chip" onclick="askSuggestion('Where should I avoid driving right now in Ghana?')">Where to avoid right now?</button>
+        <button class="suggestion-chip" onclick="askSuggestion('Are there any high-risk flood zones I should know about?')">High risk zones?</button>
+      </div>
+      <div class="chat-input-row">
+        <input type="text" class="chat-input" id="chat-input" placeholder="Ask about any area in Ghana..." onkeydown="if(event.key==='Enter') sendChat()">
+        <button class="chat-send-btn" onclick="sendChat()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend-bar">
+    <div class="legend-item"><span class="legend-dot" style="background:#378ADD;"></span> Flooded</div>
+    <div class="legend-item"><span class="legend-dot" style="background:#EF9F27;"></span> Flood risk</div>
+    <div class="legend-item"><span class="legend-dot" style="background:#E24B4A;"></span> Traffic jam</div>
+    <div class="legend-sep"></div>
+    <div class="legend-item"><span class="sev-dot high"></span> High</div>
+    <div class="legend-item"><span class="sev-dot med"></span> Medium</div>
+    <div class="legend-item"><span class="sev-dot low"></span> Low</div>
+    <div class="legend-right" id="last-updated"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-overlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Report an incident</h3>
+      <button class="icon-btn-sm" onclick="closeModal()">✕</button>
+    </div>
+    <div class="form-group">
+      <label>Incident type</label>
+      <select id="r-type">
+        <option value="flooded">🌊 Flooded area</option>
+        <option value="risk">⚠️ Flood risk zone</option>
+        <option value="traffic">🚦 Traffic jam</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Location / area name</label>
+      <input type="text" id="r-location" placeholder="e.g. Lapaz, Accra">
+    </div>
+    <div class="form-group">
+      <label>Severity</label>
+      <div class="sev-options">
+        <label class="sev-opt"><input type="radio" name="sev" value="high"> <span class="sev-badge high">High</span></label>
+        <label class="sev-opt"><input type="radio" name="sev" value="medium" checked> <span class="sev-badge med">Medium</span></label>
+        <label class="sev-opt"><input type="radio" name="sev" value="low"> <span class="sev-badge low">Low</span></label>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Description <span style="color:#aaa;font-weight:400;">(optional)</span></label>
+      <textarea id="r-desc" placeholder="Roads blocked, water level, lanes affected..."></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-submit" onclick="submitReport()">Submit report</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// FloodWatch Ghana — seed report data
+const REPORTS = [
+  {
+    id: 1, type: 'flooded', location: 'Lapaz, Accra',
+    desc: 'Chest-deep water on main road. Multiple vehicles submerged. Residents evacuating.',
+    severity: 'high', time: '12 mins ago', upvotes: 14, lat: 5.6037, lng: -0.2500
+  },
+  {
+    id: 2, type: 'traffic', location: 'Kwame Nkrumah Circle, Accra',
+    desc: 'Severe gridlock due to flooded underpass. 3+ hour delay expected. Use Graphic Road or Farrar Ave.',
+    severity: 'high', time: '18 mins ago', upvotes: 22, lat: 5.5502, lng: -0.2174
+  },
+  {
+    id: 3, type: 'risk', location: 'Kumasi Atonsu',
+    desc: 'Drainage channels overwhelmed after heavy overnight rain. Likely to flood within hours.',
+    severity: 'medium', time: '35 mins ago', upvotes: 8, lat: 6.6606, lng: -1.6150
+  },
+  {
+    id: 4, type: 'flooded', location: 'Odaw River area, Accra',
+    desc: 'River burst banks. Kaneshie and Abossey Okai streets impassable. Avoid completely.',
+    severity: 'high', time: '42 mins ago', upvotes: 31, lat: 5.5600, lng: -0.2300
+  },
+  {
+    id: 5, type: 'traffic', location: 'N1 Highway, Achimota',
+    desc: 'Bumper-to-bumper from Achimota overpass to Abeka junction. 45-min delay.',
+    severity: 'medium', time: '55 mins ago', upvotes: 11, lat: 5.6160, lng: -0.2337
+  },
+  {
+    id: 6, type: 'risk', location: 'Tema Motorway, Teshie stretch',
+    desc: 'Standing water on road surface after rain. Hydroplaning risk. Reduce speed.',
+    severity: 'medium', time: '1 hr ago', upvotes: 6, lat: 5.5899, lng: -0.1654
+  },
+  {
+    id: 7, type: 'flooded', location: 'Takoradi Market Circle',
+    desc: 'Market area flooded. Stalls affected, main road blocked. Divert via Circular Road.',
+    severity: 'high', time: '1.5 hrs ago', upvotes: 17, lat: 4.8897, lng: -1.7554
+  },
+  {
+    id: 8, type: 'risk', location: 'Tamale Kaladan area',
+    desc: 'Low-lying area at risk after heavy rainfall recorded at Tamale Airport overnight.',
+    severity: 'low', time: '2 hrs ago', upvotes: 3, lat: 9.4008, lng: -0.8423
+  },
+  {
+    id: 9, type: 'traffic', location: 'Spintex Road, Accra',
+    desc: 'Slow-moving traffic past Baatsona junction. Road partially waterlogged. 30-min delay.',
+    severity: 'low', time: '2 hrs ago', upvotes: 9, lat: 5.6278, lng: -0.1403
+  },
+  {
+    id: 10, type: 'flooded', location: 'Nima, Accra',
+    desc: 'Flash flood in Nima. Several homes inundated. Nima Highway partially blocked.',
+    severity: 'high', time: '2.5 hrs ago', upvotes: 26, lat: 5.5804, lng: -0.2185
+  },
+  {
+    id: 11, type: 'risk', location: 'Weija-Gbawe, Accra',
+    desc: 'Dam spillage risk following heavy rains. Residents in low zones urged to be alert.',
+    severity: 'high', time: '3 hrs ago', upvotes: 41, lat: 5.5689, lng: -0.3500
+  },
+  {
+    id: 12, type: 'traffic', location: 'Liberation Road, Airport area',
+    desc: 'Heavy traffic near Airport roundabout. Drainage work causing lane closures.',
+    severity: 'medium', time: '3 hrs ago', upvotes: 7, lat: 5.6052, lng: -0.1717
+  },
+  {
+    id: 13, type: 'flooded', location: 'Madina, La-Nkwantanang',
+    desc: 'Gutter overflow flooding residential streets. Some homes reporting water ingress.',
+    severity: 'medium', time: '4 hrs ago', upvotes: 13, lat: 5.6804, lng: -0.1678
+  },
+  {
+    id: 14, type: 'risk', location: 'Sunyani, Brong-Ahafo',
+    desc: 'Prolonged rainfall saturating soil. Low-lying farms and roads at risk.',
+    severity: 'low', time: '5 hrs ago', upvotes: 2, lat: 7.3349, lng: -2.3288
+  },
+  {
+    id: 15, type: 'traffic', location: 'Cape Coast Bypass',
+    desc: 'Single lane passable after road collapse. Police managing traffic. Expect delays.',
+    severity: 'high', time: '6 hrs ago', upvotes: 19, lat: 5.1053, lng: -1.2466
+  },
+];
+
+// City coordinate lookup for new reports
+const CITY_COORDS = {
+  'accra':       { lat: 5.6037, lng: -0.1870 },
+  'kumasi':      { lat: 6.6884, lng: -1.6244 },
+  'tamale':      { lat: 9.4008, lng: -0.8423 },
+  'takoradi':    { lat: 4.8897, lng: -1.7554 },
+  'tema':        { lat: 5.6698, lng: -0.0166 },
+  'sunyani':     { lat: 7.3349, lng: -2.3288 },
+  'ho':          { lat: 6.6011, lng: 0.4712  },
+  'koforidua':   { lat: 6.0936, lng: -0.2587 },
+  'cape coast':  { lat: 5.1053, lng: -1.2466 },
+  'obuasi':      { lat: 6.2033, lng: -1.6665 },
+  'bolgatanga':  { lat: 10.7869, lng: -0.8514 },
+  'wa':          { lat: 10.0601, lng: -2.5099 },
+  'nima':        { lat: 5.5804, lng: -0.2185 },
+  'lapaz':       { lat: 5.6037, lng: -0.2500 },
+  'madina':      { lat: 5.6804, lng: -0.1678 },
+  'spintex':     { lat: 5.6278, lng: -0.1403 },
+  'circle':      { lat: 5.5502, lng: -0.2174 },
+  'achimota':    { lat: 5.6160, lng: -0.2337 },
+  'weija':       { lat: 5.5689, lng: -0.3500 },
+  'kasoa':       { lat: 5.5341, lng: -0.4268 },
+  'odaw':        { lat: 5.5600, lng: -0.2300 },
+};
+
+const TYPE_LABELS = {
+  flooded: 'FLOODED',
+  risk:    'FLOOD RISK',
+  traffic: 'TRAFFIC JAM',
+};
+
+const TYPE_COLORS = {
+  flooded: { fill: '#378ADD', dark: '#185FA5', bg: '#E6F1FB', textColor: '#0C447C' },
+  risk:    { fill: '#EF9F27', dark: '#BA7517', bg: '#FAEEDA', textColor: '#633806' },
+  traffic: { fill: '#E24B4A', dark: '#A32D2D', bg: '#FCEBEB', textColor: '#791F1F' },
+};
+
+const RADIUS_BY_SEVERITY = { high: 20, medium: 14, low: 9 };
+
+let nextId = REPORTS.length + 1;
+let upvotedIds = new Set();
+// map.js — Leaflet map initialization and marker management
+let map;
+let markersLayer = {};
+let leafletMarkers = {};
+
+function initMap() {
+  map = L.map('map', {
+    center: [7.9528, -1.0307],
+    zoom: 7,
+    zoomControl: true,
+  });
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    subdomains: 'abcd',
+    maxZoom: 19,
+  }).addTo(map);
+
+  renderMapMarkers();
+}
+
+function getMarkerIcon(type, severity) {
+  const c = TYPE_COLORS[type];
+  const size = severity === 'high' ? 22 : severity === 'medium' ? 16 : 12;
+  const pulse = severity === 'high' ? `
+    <div style="
+      position:absolute; top:50%; left:50%;
+      transform:translate(-50%,-50%);
+      width:${size * 2.4}px; height:${size * 2.4}px;
+      border-radius:50%;
+      background:${c.fill};
+      opacity:0.2;
+      animation:markerPulse 2s infinite;
+    "></div>` : '';
+
+  return L.divIcon({
+    className: '',
+    iconSize: [size * 2.5, size * 2.5],
+    iconAnchor: [size * 1.25, size * 1.25],
+    html: `
+      <div style="position:relative;width:${size * 2.5}px;height:${size * 2.5}px;display:flex;align-items:center;justify-content:center;">
+        ${pulse}
+        <div style="
+          width:${size}px; height:${size}px; border-radius:50%;
+          background:${c.fill}; border:2.5px solid white;
+          box-shadow:0 2px 8px rgba(0,0,0,0.25);
+          position:relative; z-index:1;
+        "></div>
+      </div>
+    `,
+  });
+}
+
+function renderMapMarkers() {
+  // Clear existing
+  Object.values(leafletMarkers).forEach(m => m.remove());
+  leafletMarkers = {};
+
+  const visible = currentFilter === 'all' ? REPORTS : REPORTS.filter(r => r.type === currentFilter);
+
+  visible.forEach(r => {
+    const icon = getMarkerIcon(r.type, r.severity);
+    const marker = L.marker([r.lat, r.lng], { icon })
+      .addTo(map)
+      .bindPopup(buildPopupHTML(r), {
+        className: 'fw-popup',
+        maxWidth: 240,
+        minWidth: 220,
+      });
+
+    marker.on('popupopen', () => {
+      // wire upvote inside popup
+      setTimeout(() => {
+        const btn = document.getElementById(`popup-upvote-${r.id}`);
+        if (btn) btn.addEventListener('click', () => upvoteReport(r.id));
+      }, 50);
+    });
+
+    marker.on('click', () => {
+      selectReportById(r.id);
+    });
+
+    leafletMarkers[r.id] = marker;
+  });
+}
+
+function buildPopupHTML(r) {
+  const c = TYPE_COLORS[r.type];
+  const sevClass = r.severity === 'high' ? 'high' : r.severity === 'medium' ? 'medium' : 'low';
+  const confirmed = upvotedIds.has(r.id);
+  return `
+    <div class="popup-inner">
+      <div class="popup-type" style="color:${c.textColor}">${TYPE_LABELS[r.type]}</div>
+      <div class="popup-title">${r.location}</div>
+      <div class="popup-desc">${r.desc}</div>
+      <div class="popup-meta">
+        <span class="popup-time">${r.time}</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span class="sev-pill ${sevClass}">${r.severity}</span>
+          <button id="popup-upvote-${r.id}" class="popup-upvote ${confirmed ? 'confirmed' : ''}">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            ${r.upvotes}
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function panToReport(r) {
+  map.flyTo([r.lat, r.lng], 13, { animate: true, duration: 0.8 });
+  setTimeout(() => {
+    if (leafletMarkers[r.id]) leafletMarkers[r.id].openPopup();
+  }, 900);
+}
+
+function addMarkerForReport(r) {
+  const icon = getMarkerIcon(r.type, r.severity);
+  const marker = L.marker([r.lat, r.lng], { icon })
+    .addTo(map)
+    .bindPopup(buildPopupHTML(r), { className: 'fw-popup', maxWidth: 240, minWidth: 220 });
+  marker.on('click', () => selectReportById(r.id));
+  leafletMarkers[r.id] = marker;
+}
+// app.js — sidebar list, filters, upvoting, modal, state
+let currentFilter = 'all';
+let selectedId = null;
+
+function init() {
+  initMap();
+  renderList();
+  updateStats();
+  updateTimestamp();
+  setInterval(updateTimestamp, 60000);
+  injectPulseCSS();
+}
+
+function injectPulseCSS() {
+  const s = document.createElement('style');
+  s.textContent = `
+    @keyframes markerPulse {
+      0%,100%{transform:translate(-50%,-50%) scale(1);opacity:0.2}
+      50%{transform:translate(-50%,-50%) scale(1.5);opacity:0.05}
+    }
+  `;
+  document.head.appendChild(s);
+}
+
+function setFilter(f, el) {
+  currentFilter = f;
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  renderList();
+  renderMapMarkers();
+}
+
+function filteredReports() {
+  return currentFilter === 'all' ? REPORTS : REPORTS.filter(r => r.type === currentFilter);
+}
+
+function renderList() {
+  const list = document.getElementById('reports-list');
+  const fr = filteredReports();
+  list.innerHTML = '';
+  fr.forEach(r => {
+    const div = document.createElement('div');
+    div.className = 'report-item' + (selectedId === r.id ? ' selected' : '');
+    div.dataset.id = r.id;
+    div.onclick = () => selectReportById(r.id);
+    const sevClass = r.severity === 'high' ? 'high' : r.severity === 'medium' ? 'medium' : 'low';
+    const confirmed = upvotedIds.has(r.id);
+    div.innerHTML = `
+      <div class="report-type-tag ${r.type}">${TYPE_LABELS[r.type]}</div>
+      <div class="report-location">${r.location}</div>
+      <div class="report-desc-preview">${r.desc}</div>
+      <div class="report-footer">
+        <span class="report-time">${r.time}</span>
+        <div class="report-actions">
+          <span class="sev-pill ${sevClass}">${r.severity}</span>
+          <button class="upvote-btn ${confirmed ? 'confirmed' : ''}" onclick="event.stopPropagation(); upvoteReport(${r.id})">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            ${r.upvotes}
+          </button>
+        </div>
+      </div>
+    `;
+    list.appendChild(div);
+  });
+}
+
+function selectReportById(id) {
+  selectedId = id;
+  const r = REPORTS.find(x => x.id === id);
+  if (!r) return;
+  renderList();
+  panToReport(r);
+  // scroll sidebar item into view
+  const el = document.querySelector(`.report-item[data-id="${id}"]`);
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function upvoteReport(id) {
+  if (upvotedIds.has(id)) return;
+  upvotedIds.add(id);
+  const r = REPORTS.find(x => x.id === id);
+  if (r) r.upvotes++;
+  renderList();
+  // refresh popup if open
+  if (leafletMarkers[id] && leafletMarkers[id].isPopupOpen()) {
+    leafletMarkers[id].setPopupContent(buildPopupHTML(r));
+  }
+  showUpvoteToast();
+  updateStats();
+}
+
+function showUpvoteToast() {
+  const t = document.getElementById('upvote-toast');
+  t.style.display = 'flex';
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 2500);
+}
+
+function updateStats() {
+  document.getElementById('cnt-flood').textContent = REPORTS.filter(r => r.type === 'flooded').length;
+  document.getElementById('cnt-risk').textContent = REPORTS.filter(r => r.type === 'risk').length;
+  document.getElementById('cnt-traffic').textContent = REPORTS.filter(r => r.type === 'traffic').length;
+}
+
+function updateTimestamp() {
+  const now = new Date();
+  document.getElementById('last-updated').textContent =
+    'Updated ' + now.toLocaleTimeString('en-GH', { hour: '2-digit', minute: '2-digit' }) + ' GMT';
+}
+
+// ── Modal ──
+function openModal() {
+  document.getElementById('modal-overlay').classList.add('open');
+  document.getElementById('r-location').focus();
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('open');
+  document.getElementById('r-location').value = '';
+  document.getElementById('r-desc').value = '';
+  document.querySelector('input[name=sev][value=medium]').checked = true;
+}
+
+function submitReport() {
+  const type = document.getElementById('r-type').value;
+  const location = document.getElementById('r-location').value.trim();
+  const severity = document.querySelector('input[name=sev]:checked').value;
+  const desc = document.getElementById('r-desc').value.trim() || defaultDesc(type, severity);
+
+  if (!location) {
+    document.getElementById('r-location').focus();
+    document.getElementById('r-location').style.borderColor = '#E24B4A';
+    setTimeout(() => document.getElementById('r-location').style.borderColor = '', 1500);
+    return;
+  }
+
+  // Geocode from city keyword map
+  let pos = { lat: 7.5 + (Math.random() - 0.5) * 4, lng: -1.2 + (Math.random() - 0.5) * 3 };
+  const loc = location.toLowerCase();
+  for (const [key, coords] of Object.entries(CITY_COORDS)) {
+    if (loc.includes(key)) {
+      pos = {
+        lat: coords.lat + (Math.random() - 0.5) * 0.025,
+        lng: coords.lng + (Math.random() - 0.5) * 0.025
+      };
+      break;
+    }
+  }
+
+  const newReport = {
+    id: nextId++,
+    type, location, desc, severity,
+    time: 'Just now',
+    upvotes: 1,
+    lat: pos.lat,
+    lng: pos.lng,
+  };
+
+  REPORTS.unshift(newReport);
+  closeModal();
+  renderList();
+  updateStats();
+  addMarkerForReport(newReport);
+  panToReport(newReport);
+}
+
+function defaultDesc(type, severity) {
+  const d = {
+    flooded: { high: 'Severe flooding reported. Road impassable.', medium: 'Flooding reported. Use caution.', low: 'Minor flooding. Passable with care.' },
+    risk:    { high: 'High flood risk. Conditions deteriorating.', medium: 'Moderate flood risk after heavy rain.', low: 'Low-level flood risk observed.' },
+    traffic: { high: 'Severe gridlock. Major delays expected.', medium: 'Heavy traffic. Expect significant delays.', low: 'Slow-moving traffic. Minor delays.' },
+  };
+  return d[type][severity];
+}
+
+// ── Chat toggle ──
+let chatOpen = false;
+function toggleChat() {
+  chatOpen = !chatOpen;
+  const panel = document.getElementById('chat-panel');
+  if (chatOpen) {
+    panel.classList.add('open');
+    panel.style.position = 'relative';
+    panel.style.transform = 'none';
+  } else {
+    panel.style.position = '';
+    panel.style.transform = '';
+    panel.classList.remove('open');
+  }
+}
+
+window.addEventListener('DOMContentLoaded', init);
+// chat.js — AI assistant powered by Anthropic API
+let chatHistory = [];
+let isTyping = false;
+
+function buildSystemPrompt() {
+  const reportSummary = REPORTS.map(r =>
+    `- [${r.type.toUpperCase()}] ${r.location}: ${r.desc} (Severity: ${r.severity}, Reported: ${r.time}, Confirmed by ${r.upvotes} users)`
+  ).join('\n');
+
+  return `You are FloodWatch Ghana AI, a helpful assistant for the FloodWatch Ghana platform — a community-powered live tracker of flooded areas, flood risk zones, and traffic jams across Ghana.
+
+Your job is to help Ghanaians navigate safely during floods and heavy rains. Be concise, direct, and practical. Use local knowledge of Ghana's geography, common flood-prone areas, and rainy season patterns.
+
+CURRENT LIVE REPORTS ON THE PLATFORM (use these to answer questions):
+${reportSummary}
+
+GUIDELINES:
+- Answer questions about specific areas using the live report data above
+- If an area isn't in the reports, mention that and give general flood-risk knowledge for that region based on Ghana's typical rainy season patterns
+- Recommend alternative routes when possible (use real Accra/Ghana road names)
+- Keep responses brief and scannable — 2-4 short paragraphs max
+- Use local area names Ghanaians recognise (Lapaz, Circle, Adabraka, Nima, Dansoman, Tema, Spintex, etc.)
+- Be empathetic — people may be in stressful situations
+- Mention the "Report an incident" button if someone wants to add information
+- Do NOT make up specific water levels or exact statistics
+- Format key info with line breaks for readability on mobile`;
+}
+
+async function sendChat() {
+  const input = document.getElementById('chat-input');
+  const msg = input.value.trim();
+  if (!msg || isTyping) return;
+  input.value = '';
+
+  // Hide suggestions after first message
+  document.getElementById('chat-suggestions').style.display = 'none';
+
+  appendMessage('user', msg);
+  chatHistory.push({ role: 'user', content: msg });
+
+  showTyping();
+
+  try {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 1000,
+        system: buildSystemPrompt(),
+        messages: chatHistory,
+      }),
+    });
+
+    const data = await response.json();
+    hideTyping();
+
+    const text = data.content?.find(b => b.type === 'text')?.text || 'Sorry, I could not get a response. Please try again.';
+    appendMessage('assistant', text);
+    chatHistory.push({ role: 'assistant', content: text });
+
+  } catch (err) {
+    hideTyping();
+    appendMessage('assistant', 'Connection error. Please check your internet and try again.');
+  }
+}
+
+function askSuggestion(text) {
+  document.getElementById('chat-input').value = text;
+  sendChat();
+}
+
+function appendMessage(role, text) {
+  const messages = document.getElementById('chat-messages');
+  const div = document.createElement('div');
+  div.className = `chat-msg ${role}`;
+
+  // Format line breaks
+  const formatted = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\n\n/g, '</p><p>')
+    .replace(/\n/g, '<br>');
+
+  div.innerHTML = `<div class="chat-bubble"><p>${formatted}</p></div>`;
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function showTyping() {
+  isTyping = true;
+  const messages = document.getElementById('chat-messages');
+  const div = document.createElement('div');
+  div.className = 'chat-msg assistant';
+  div.id = 'typing-indicator';
+  div.innerHTML = `
+    <div class="chat-bubble" style="padding:10px 14px;">
+      <div class="chat-typing">
+        <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+      </div>
+    </div>`;
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function hideTyping() {
+  isTyping = false;
+  const el = document.getElementById('typing-indicator');
+  if (el) el.remove();
+}
+// met.js — Ghana Meteorological Agency weather alerts
+// Uses Open-Meteo (free, no key) for real rainfall data over Ghana
+
+const MET_STATIONS = [
+  { name: 'Accra',     lat: 5.6037,  lng: -0.1870 },
+  { name: 'Kumasi',    lat: 6.6884,  lng: -1.6244 },
+  { name: 'Tamale',    lat: 9.4008,  lng: -0.8423 },
+  { name: 'Takoradi',  lat: 4.8897,  lng: -1.7554 },
+];
+
+async function fetchMetData() {
+  try {
+    // Fetch rainfall data for Accra (primary) from Open-Meteo — real free weather API
+    const params = new URLSearchParams({
+      latitude:  5.6037,
+      longitude: -0.1870,
+      hourly:    'precipitation,precipitation_probability,rain',
+      daily:     'precipitation_sum,rain_sum,precipitation_probability_max',
+      forecast_days: 2,
+      timezone:  'Africa/Accra',
+    });
+
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
+    const data = await res.json();
+
+    processMETResponse(data);
+  } catch (e) {
+    // Fallback: use static seasonal context
+    showStaticMetAlert();
+  }
+}
+
+function processMETResponse(data) {
+  const todayRain = data.daily?.rain_sum?.[0] ?? 0;
+  const tomorrowRain = data.daily?.rain_sum?.[1] ?? 0;
+  const maxProb = data.daily?.precipitation_probability_max?.[0] ?? 0;
+
+  let statusText = '';
+  let alertText = '';
+  let showAlert = false;
+
+  if (todayRain >= 30) {
+    statusText = '⛈ Heavy rain alert';
+    alertText = `Ghana Met: Heavy rainfall recorded today in the Greater Accra region (${todayRain.toFixed(0)}mm). Flood-prone areas at high risk. Avoid low-lying roads. More rain expected tomorrow (${tomorrowRain.toFixed(0)}mm forecast).`;
+    showAlert = true;
+  } else if (todayRain >= 10) {
+    statusText = '🌧 Moderate rain';
+    alertText = `Ghana Met: Moderate rainfall today (${todayRain.toFixed(0)}mm in Accra). Some drainage stress likely. Monitor low-lying areas and check reports before travelling.`;
+    showAlert = true;
+  } else if (maxProb >= 70) {
+    statusText = '🌦 Rain likely today';
+    alertText = `Ghana Met: High chance of rain today (${maxProb}% probability). Conditions could deteriorate quickly. Stay alert and check live reports.`;
+    showAlert = true;
+  } else if (todayRain > 0) {
+    statusText = `🌦 ${todayRain.toFixed(0)}mm today`;
+    showAlert = false;
+  } else {
+    statusText = '☀ Dry conditions';
+    showAlert = false;
+  }
+
+  document.getElementById('met-status').textContent = statusText;
+
+  const alertEl = document.getElementById('met-alert');
+  const alertTextEl = document.getElementById('met-alert-text');
+
+  if (showAlert) {
+    alertTextEl.textContent = alertText;
+    alertEl.style.display = 'flex';
+  } else {
+    alertEl.style.display = 'none';
+  }
+}
+
+function showStaticMetAlert() {
+  // Rainy season fallback (April–October in Ghana)
+  const month = new Date().getMonth() + 1;
+  const isRainySeason = (month >= 4 && month <= 7) || (month >= 9 && month <= 10);
+  const metStatus = document.getElementById('met-status');
+  const alertEl = document.getElementById('met-alert');
+  const alertTextEl = document.getElementById('met-alert-text');
+
+  if (isRainySeason) {
+    metStatus.textContent = '🌧 Rainy season active';
+    alertTextEl.textContent = 'Ghana Met: Ghana is currently in the rainy season. Flash floods can develop quickly. Weija Dam levels and Odaw basin should be monitored. Exercise caution near drainage channels and low-lying areas.';
+    alertEl.style.display = 'flex';
+  } else {
+    metStatus.textContent = '☀ Dry season';
+    alertEl.style.display = 'none';
+  }
+}
+
+// Init: fetch on load, refresh every 30 minutes
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(fetchMetData, 500);
+  setInterval(fetchMetData, 30 * 60 * 1000);
+});
+
+</script>
+</body>
+</html>

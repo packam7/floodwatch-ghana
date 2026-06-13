@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FloodWatch Ghana — Live Flood & Traffic Tracker</title>
+<meta name="description" content="Community-powered live flood alerts, flood risk zones, and traffic reports across Ghana.">
+<meta name="theme-color" content="#1D9E75">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <header class="top-bar">
+    <div class="top-bar-left">
+      <div class="logo-mark">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12 Q6 6 10 12 Q14 6 18 12 Q22 6 24 12"/><path d="M2 17 Q6 11 10 17 Q14 11 18 17 Q22 11 24 17" opacity="0.5"/></svg>
+      </div>
+      <div>
+        <div class="app-title">FloodWatch Ghana</div>
+        <div class="app-sub">Community flood &amp; traffic reports</div>
+      </div>
+    </div>
+    <div class="top-bar-right">
+      <span class="live-dot"></span>
+      <span class="live-label">Live</span>
+      <button class="icon-btn locate-btn" id="locate-btn" onclick="locateMe()" title="Show my location" style="display:none;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8" opacity="0.3"/></svg>
+        <span>My location</span>
+      </button>
+      <button class="icon-btn" onclick="toggleChat()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>AI Assistant</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="stats-strip">
+    <div class="stat-box"><div class="stat-num blue" id="cnt-flood">0</div><div class="stat-lbl">Flooded</div></div>
+    <div class="stat-box"><div class="stat-num amber" id="cnt-risk">0</div><div class="stat-lbl">At risk</div></div>
+    <div class="stat-box"><div class="stat-num red" id="cnt-traffic">0</div><div class="stat-lbl">Traffic jams</div></div>
+    <div class="stat-box met-box"><div class="met-label">Ghana Met</div><div class="met-status" id="met-status">Loading...</div></div>
+  </div>
+
+  <div class="main-area">
+    <aside class="sidebar">
+      <div class="filter-section">
+        <div class="filter-label">Filter reports</div>
+        <div class="filter-chips">
+          <button class="chip active" onclick="setFilter('all',this)">All</button>
+          <button class="chip" onclick="setFilter('flooded',this)">Flooded</button>
+          <button class="chip" onclick="setFilter('risk',this)">At risk</button>
+          <button class="chip" onclick="setFilter('traffic',this)">Traffic</button>
+        </div>
+      </div>
+
+      <!-- Ghana Met Alert -->
+      <div class="met-alert" id="met-alert" style="display:none;">
+        <div class="met-alert-icon">⚠️</div>
+        <div class="met-alert-text" id="met-alert-text"></div>
+      </div>
+
+      <!-- Nearby panel (shown after location granted) -->
+      <div class="nearby-panel" id="nearby-panel" style="display:none;">
+        <div class="nearby-header">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+          Near you — <span id="nearby-count">0</span> reports within 10km
+        </div>
+        <div id="nearby-list"></div>
+      </div>
+
+      <div class="reports-list" id="reports-list"></div>
+
+      <div class="sidebar-footer">
+        <button class="report-btn" onclick="openModal()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          Report an incident
+        </button>
+      </div>
+    </aside>
+
+    <div class="map-wrapper">
+      <div id="map"></div>
+      <div class="upvote-toast" id="upvote-toast" style="display:none;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        Report confirmed — thanks!
+      </div>
+    </div>
+
+    <div class="chat-panel" id="chat-panel">
+      <div class="chat-header">
+        <div class="chat-title">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1D9E75" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+          FloodWatch AI
+        </div>
+        <button class="icon-btn-sm" onclick="toggleChat()">✕</button>
+      </div>
+      <div class="chat-messages" id="chat-messages">
+        <div class="chat-msg assistant">
+          <div class="chat-bubble">Hi! I can tell you about flood conditions, traffic, and risk in any area of Ghana. Try: <em>"Is Lapaz safe to drive through?"</em> or <em>"Which areas in Accra are flooded?"</em></div>
+        </div>
+      </div>
+      <div class="chat-suggestions" id="chat-suggestions">
+        <button class="suggestion-chip" onclick="askSuggestion('Which areas in Accra are currently flooded?')">Flooded areas in Accra?</button>
+        <button class="suggestion-chip" onclick="askSuggestion('Where should I avoid driving right now?')">Where to avoid right now?</button>
+        <button class="suggestion-chip" onclick="askSuggestion('Are there any high-risk flood zones I should know about?')">High risk zones?</button>
+      </div>
+      <div class="chat-input-row">
+        <input type="text" class="chat-input" id="chat-input" placeholder="Ask about any area in Ghana..." onkeydown="if(event.key==='Enter') sendChat()">
+        <button class="chat-send-btn" onclick="sendChat()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend-bar">
+    <div class="legend-item"><span class="legend-dot" style="background:#378ADD;"></span> Flooded</div>
+    <div class="legend-item"><span class="legend-dot" style="background:#EF9F27;"></span> Flood risk</div>
+    <div class="legend-item"><span class="legend-dot" style="background:#E24B4A;"></span> Traffic jam</div>
+    <div class="legend-sep"></div>
+    <div class="legend-item"><span class="sev-dot high"></span> High</div>
+    <div class="legend-item"><span class="sev-dot med"></span> Medium</div>
+    <div class="legend-item"><span class="sev-dot low"></span> Low</div>
+    <div class="legend-right" id="last-updated"></div>
+  </div>
+</div>
+
+<!-- Report Modal -->
+<div class="modal-overlay" id="modal-overlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Report an incident</h3>
+      <button class="icon-btn-sm" onclick="closeModal()">✕</button>
+    </div>
+    <div class="form-group">
+      <label>Incident type</label>
+      <select id="r-type">
+        <option value="flooded">🌊 Flooded area</option>
+        <option value="risk">⚠️ Flood risk zone</option>
+        <option value="traffic">🚦 Traffic jam</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Location / area name</label>
+      <input type="text" id="r-location" placeholder="e.g. Lapaz, Accra">
+    </div>
+    <div class="form-group">
+      <label>Severity</label>
+      <div class="sev-options">
+        <label class="sev-opt"><input type="radio" name="sev" value="high"> <span class="sev-badge high">High</span></label>
+        <label class="sev-opt"><input type="radio" name="sev" value="medium" checked> <span class="sev-badge med">Medium</span></label>
+        <label class="sev-opt"><input type="radio" name="sev" value="low"> <span class="sev-badge low">Low</span></label>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Description <span style="color:#aaa;font-weight:400;">(optional)</span></label>
+      <textarea id="r-desc" placeholder="Roads blocked, water level, lanes affected..."></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-submit" onclick="submitReport()">Submit report</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="data.js"></script>
+<script src="map.js"></script>
+<script src="app.js"></script>
+<script src="chat.js"></script>
+<script src="met.js"></script>
+<script src="location.js"></script>
+</body>
+</html>
